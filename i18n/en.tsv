@@ -7893,7 +7893,7 @@
 #. text in the Options window
 #. Options → Remote → Send to devices: paired; {device} = its name
 	{device} is paired. Right-click a download, then Send to.	{device} is paired. Right-click a download, then Send to.
-#. text in phone.rs; text in phonetorrent.rs; text in remote.rs; text in traypanel.rs
+#. text in phone.rs; text in phonetorrent.rs; text in remote.rs; text in softgl.rs; text in traypanel.rs
 #. how much of a download (or of several) is in: "5.6 GB of 10.7 GB"
 #. remote control page (on a phone): progress; {done} and {size} are sizes ("1.2 MB of 7.5 MB")
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)

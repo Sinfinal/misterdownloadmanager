@@ -446,11 +446,13 @@ pub fn offer_without_windows(rt: &tokio::runtime::Runtime, details: &str) -> NoW
             }
             let got = progress.got.load(Ordering::Relaxed);
             let total = progress.total.load(Ordering::Relaxed).max(offered.size);
+            // The shell's lines don't wrap: the sizes alone under the heading (a long
+            // language's whole sentence was cut).
             let line = if got >= total {
                 t("Checking and unpacking Mesa's software renderer...").to_owned()
             } else {
                 fmt(
-                    t("Downloading Mesa's software renderer: {done} of {size}"),
+                    t("{done} of {size}"),
                     &[
                         ("done", &crate::model::size(got)),
                         ("size", &crate::model::size(total)),
