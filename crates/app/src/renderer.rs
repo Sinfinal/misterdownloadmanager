@@ -456,8 +456,13 @@ pub fn plan(setting: Option<Api>, overridden: Option<&str>, known: Known) -> Pla
             GPU.is_some() || *a == Attempt::OpenGl || (LLVMPIPE_HERE && *a == Attempt::Llvmpipe)
         })
         .collect();
+    let mut because = because;
     if forced.is_none() && GL_ONLY_WITH_LLVMPIPE {
         attempts = with_llvmpipe_gl_only(attempts, known);
+        // llvmpipe first: OpenGL can't draw MDM here (the log and the crash reports say so).
+        if attempts.first() == Some(&Attempt::Llvmpipe) {
+            because = Because::OpenGlUnfit;
+        }
     }
     let watch = match forced {
         Some(_) => Vec::new(),
@@ -3185,6 +3190,7 @@ mod tests {
         let p = plan(None, None, k);
         assert_eq!(p.attempts, [mesa, gl]);
         assert_eq!(p.watch, [mesa]);
+        assert_eq!(p.because, Because::OpenGlUnfit);
         let p = plan(None, None, NONE);
         assert_eq!(p.attempts, [gl]);
         assert_eq!(p.watch, [gl]);

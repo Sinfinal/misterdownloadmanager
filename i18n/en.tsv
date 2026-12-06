@@ -2059,9 +2059,6 @@
 #. Helpers: MDM's own copy of a helper is being downloaded (where there was none, or in place of the system's); {percent} = how far, a number
 	Downloading MDM's own copy... {percent}%	Downloading MDM's own copy... {percent}%
 #. text in softgl.rs
-#. Windows 7: the first line of Windows' own progress window while Mesa's software renderer (llvmpipe) downloads, MDM having no window it can draw yet
-	Downloading Mesa's software renderer, so Mister Download Manager can draw its windows	Downloading Mesa's software renderer, so Mister Download Manager can draw its windows
-#. text in softgl.rs
 #. the software renderer's window, while it downloads; {done} and {size} = sizes (12.0 MB of 66.3 MB)
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
 	Downloading Mesa's software renderer: {done} of {size}	Downloading Mesa's software renderer: {done} of {size}

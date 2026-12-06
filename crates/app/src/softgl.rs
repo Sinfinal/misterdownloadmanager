@@ -431,9 +431,8 @@ pub fn offer_without_windows(rt: &tokio::runtime::Runtime, details: &str) -> NoW
     let progress = Arc::new(mdm_tools::update::Progress::default());
     let counted = progress.clone();
     let task = rt.spawn(async move { mdm_tools::mesa::install(&dir, &net, Some(&*counted)).await });
-    // i18n: Windows 7: the first line of Windows' own progress window while Mesa's software renderer (llvmpipe) downloads, MDM having no window it can draw yet
-    let first =
-        t("Downloading Mesa's software renderer, so Mister Download Manager can draw its windows");
+    // Its first line is a heading the shell draws large: the window's own title, short.
+    let first = t("Software renderer");
     let window = crate::win32::ShellProgress::start(TITLE, first);
     let got = loop {
         if task.is_finished() {
