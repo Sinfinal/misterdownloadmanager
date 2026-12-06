@@ -102,10 +102,10 @@ Link grabber lists its files and its subfolders' to download into the same folde
 A WeTransfer transfer downloads through MDM whichever way it comes:
 
 - click **Download** on the transfer's page in the browser, with the add-on on;
-- or paste the transfer's link in **Add URL**: its page (`https://wetransfer.com/downloads/…`) or
-  its short link (`https://we.tl/t-…`).
+- or paste the transfer's link in **Add URL**: its page (`https://wetransfer.com/downloads/…`,
+  or its preview, `https://wetransfer.com/previews/…`) or its short link (`https://we.tl/t-…`).
 
-MDM asks WeTransfer for the file's address, as the page does, and downloads it over several
+MDM asks WeTransfer's API for the file's address and downloads it over several
 connections; a download stopped and started again later goes on from where it was, MDM getting a
 fresh address by itself when the old one expired. A transfer of several files comes as the one
 ZIP WeTransfer makes of them, or, with a single file picked on the page, as that file.

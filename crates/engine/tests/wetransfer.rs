@@ -60,8 +60,8 @@ fn api(e: &LogEntry) -> bool {
     on(e, wetransfer::SITE) && e.method == "POST" && e.path.starts_with("/api/v4/transfers/")
 }
 
-/// A transfer's page, its short link and the address its Download button hands the browser
-/// (the reporter's) each give the file: the API is asked for its address, which is downloaded
+/// A transfer's page, its short link (one whose page sends the visitor on to its preview too)
+/// and the address its Download button hands the browser (the reporter's) each give the file: the API is asked for its address, which is downloaded
 /// over several connections, named by the file host.
 #[tokio::test]
 async fn every_kind_of_link_gives_the_file() {
@@ -70,6 +70,7 @@ async fn every_kind_of_link_gives_the_file() {
     let id = wetransfer::transfer("4M", 600_000);
     for link in [
         wetransfer::page(port, &id),
+        wetransfer::short_to_preview(port, &id),
         wetransfer::short(port, &id),
         wetransfer::button(port, &id),
     ] {
@@ -101,6 +102,13 @@ async fn every_kind_of_link_gives_the_file() {
                 .any(|e| e.path.starts_with("/download/local-bartender")),
             "{link}: the button's address itself is never asked (only the browser answers it)"
         );
+        if link.contains("lab_preview") {
+            assert!(
+                log.iter()
+                    .any(|e| e.status == 200 && e.path.starts_with("/previews/")),
+                "{link}: sent on to the preview, read there"
+            );
+        }
         let parts = log
             .iter()
             .filter(|e| on(e, wetransfer::FILES) && e.status == 206)
@@ -109,7 +117,8 @@ async fn every_kind_of_link_gives_the_file() {
     }
 }
 
-/// A transfer the API doesn't know (expired, deleted) says so, without asking anything else.
+/// A transfer the API doesn't know, or one its sender deleted (refused as a wrong hash is, then
+/// not found by `prepare-download`), says so, without asking anything but the API.
 #[tokio::test]
 async fn a_transfer_that_is_gone_says_so() {
     let s = server("").await;
@@ -118,6 +127,7 @@ async fn a_transfer_that_is_gone_says_so() {
     for link in [
         wetransfer::page(port, &gone),
         wetransfer::button(port, &gone),
+        wetransfer::page(port, &wetransfer::deleted()),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let err = Download::start(
@@ -142,6 +152,47 @@ async fn a_transfer_that_is_gone_says_so() {
         "only the API asked: {:?}",
         log.iter().map(|e| &e.path).collect::<Vec<_>>()
     );
+}
+
+/// A link whose security hash isn't the transfer's: WeTransfer refuses it (403, "No download
+/// access", for the file and for what became of the transfer), and MDM says to open it in the
+/// browser, without retrying.
+#[tokio::test]
+async fn a_wrong_security_hash_needs_the_browser() {
+    let s = server("").await;
+    let id = wetransfer::transfer("1M", 600_000);
+    let link = format!(
+        "http://{}:{}/downloads/{id}/ffffff",
+        wetransfer::SITE,
+        s.addr().port()
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let err = Download::start(
+        Request {
+            url: link.parse().unwrap(),
+            headers: Default::default(),
+            dest: Destination::Dir(dir.path().to_owned()),
+        },
+        opts(),
+    )
+    .wait()
+    .await
+    .unwrap_err();
+    assert!(
+        matches!(&err, Error::Refused(Refusal::NeedsBrowser { site }) if site == "WeTransfer"),
+        "{err}"
+    );
+    let log = log(&s).await;
+    let asked: Vec<String> = log.iter().map(|e| e.path.clone()).collect();
+    assert_eq!(
+        asked,
+        [
+            format!("/api/v4/transfers/{id}/download"),
+            format!("/api/v4/transfers/{id}/prepare-download"),
+        ],
+        "the file asked once, then why not"
+    );
+    assert!(log.iter().all(|e| e.status == 403));
 }
 
 /// The worker's own address (an end-to-end encrypted transfer's) is refused as needing the

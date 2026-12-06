@@ -5329,13 +5329,48 @@ async fn wetransfer_file(
     jar: Option<&crate::cookies::CookieJar>,
     cancel: &CancellationToken,
 ) -> Result<Url, Error> {
-    use sites::wetransfer::{Answer, SITE, read_answer, request};
+    use sites::wetransfer::{Answer, SITE, prepare_request, read_answer, read_prepared, request};
     let refused = || {
         Error::Refused(Refusal::NeedsBrowser {
             site: SITE.to_owned(),
         })
     };
     let (api, body, extra) = request(link, transfer).ok_or_else(refused)?;
+    let (status, wait, answer) = wetransfer_post(
+        client, link, api, body, extra, headers, site_agent, jar, cancel,
+    )
+    .await?;
+    match read_answer(status.as_u16(), &answer) {
+        Answer::File(file) => Ok(file),
+        Answer::Refused(r) => Err(Error::Refused(r)),
+        // No access: whether the transfer is gone (deleted, expired) or wants the browser.
+        Answer::NoAccess => {
+            let (api, body, extra) = prepare_request(link, transfer).ok_or_else(refused)?;
+            let (status, _, answer) = wetransfer_post(
+                client, link, api, body, extra, headers, site_agent, jar, cancel,
+            )
+            .await?;
+            Err(Error::Refused(read_prepared(status.as_u16(), &answer)))
+        }
+        Answer::Busy => Err(Error::Throttled(status, wait)),
+        Answer::Other => Err(Error::Status(status)),
+    }
+}
+
+/// One JSON request to WeTransfer's API at `api` (`wetransfer_file`): its status, the wait it
+/// asked for and its answer.
+#[allow(clippy::too_many_arguments)]
+async fn wetransfer_post(
+    client: &Client,
+    link: &Url,
+    api: Url,
+    body: String,
+    extra: sites::wetransfer::Headers,
+    headers: &HeaderMap,
+    site_agent: bool,
+    jar: Option<&crate::cookies::CookieJar>,
+    cancel: &CancellationToken,
+) -> Result<(StatusCode, Option<Duration>, Vec<u8>), Error> {
     let mut with = scoped_headers(headers, link, &api);
     for name in [header::RANGE, header::IF_RANGE, header::CONTENT_LENGTH] {
         with.remove(name);
@@ -5356,12 +5391,7 @@ async fn wetransfer_file(
     let status = resp.status();
     let wait = retry_after(resp.headers());
     let answer = read_up_to(resp, API_INFO_MAX, cancel).await?;
-    match read_answer(status.as_u16(), &answer) {
-        Answer::File(file) => Ok(file),
-        Answer::Refused(r) => Err(Error::Refused(r)),
-        Answer::Busy => Err(Error::Throttled(status, wait)),
-        Answer::Other => Err(Error::Status(status)),
-    }
+    Ok((status, wait, answer))
 }
 
 /// How long WeTransfer's API may take to give a file's address (`wetransfer_file`).

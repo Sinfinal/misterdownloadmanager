@@ -40,6 +40,16 @@ pub fn transfer(size: &str, ttl_ms: u64) -> String {
     id
 }
 
+/// A transfer its sender deleted: WeTransfer refuses its file as it refuses a wrong security
+/// hash (403, no access), and its `prepare-download` answers 404 (as seen 2026-12-06).
+pub fn deleted() -> String {
+    let mut id = "deleted".to_owned();
+    while id.len() < 46 {
+        id.push('z');
+    }
+    id
+}
+
 /// The size and address lifetime an id says.
 fn parse(id: &str) -> Option<(String, u64)> {
     let (size, ttl) = id
@@ -61,6 +71,12 @@ pub fn seed(id: &str) -> u64 {
 /// The transfer's page at the lab's `port`: the link a sender shares.
 pub fn page(port: u16, id: &str) -> String {
     format!("http://{SITE}:{port}/downloads/{id}/{HASH}")
+}
+
+/// The short link to the transfer, whose page sends the visitor on to its preview
+/// (`/previews/…`), as WeTransfer's now and then does (a 307).
+pub fn short_to_preview(port: u16, id: &str) -> String {
+    format!("{}?lab_preview=1", short(port, id))
 }
 
 /// The short link to the transfer (`we.tl/t-<id>` here; WeTransfer's own codes are shorter).
@@ -100,14 +116,36 @@ pub(crate) async fn handle(
         // A short link: to the transfer's page, or WeTransfer's error page.
         (SHORT, [code]) => {
             let to = match code.strip_prefix("t-").filter(|id| parse(id).is_some()) {
+                Some(id)
+                    if query
+                        .as_deref()
+                        .is_some_and(|q| q.contains("lab_preview=1")) =>
+                {
+                    format!("{}?lab_preview=1", page(port.parse().unwrap_or(80), id))
+                }
                 Some(id) => page(port.parse().unwrap_or(80), id),
                 None => format!("http://{SITE}:{port}/redirect/error"),
             };
             shared.record(entry, 303, "redirect");
             (StatusCode::SEE_OTHER, [(header::LOCATION, to)]).into_response()
         }
-        // The transfer's page: an app that downloads with its scripts, no link to the file.
-        (SITE, ["downloads", id, ..]) if parse(id).is_some() => {
+        // The transfer's page, sent on to its preview when asked to (`short_to_preview`).
+        (SITE, ["downloads", id, rest @ ..])
+            if parse(id).is_some()
+                && query
+                    .as_deref()
+                    .is_some_and(|q| q.contains("lab_preview=1")) =>
+        {
+            let to = format!(
+                "http://{SITE}:{port}/previews/{id}/{}?auto_preview=true",
+                rest.join("/")
+            );
+            shared.record(entry, 307, "redirect");
+            (StatusCode::TEMPORARY_REDIRECT, [(header::LOCATION, to)]).into_response()
+        }
+        // The transfer's page or its preview: an app that downloads with its scripts, no link
+        // to the file.
+        (SITE, ["downloads" | "previews", id, ..]) if parse(id).is_some() => {
             html(StatusCode::OK, APP_PAGE, shared, entry)
         }
         // The API: the file's signed address, for the transfer's security hash.
@@ -120,8 +158,22 @@ pub(crate) async fn handle(
             let hash = asked
                 .as_ref()
                 .and_then(|a| a.get("security_hash")?.as_str().map(str::to_owned));
+            // As WeTransfer answers (recorded 2026-12-06): a body that isn't JSON, a request
+            // without the hash, a wrong hash, a transfer it doesn't know.
             match parse(id) {
-                Some((_, ttl)) if json_sent && hash.as_deref() == Some(HASH) => {
+                _ if !json_sent => json(
+                    StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                    r#"{"error":"Only JSON or Multipart request bodies are supported"}"#,
+                    shared,
+                    entry,
+                ),
+                Some(_) if hash.is_none() => json(
+                    StatusCode::BAD_REQUEST,
+                    r#"{"message":"Missing parameter :security_hash"}"#,
+                    shared,
+                    entry,
+                ),
+                Some((_, ttl)) if hash.as_deref() == Some(HASH) => {
                     let link = format!(
                         "http://{FILES}:{port}/t{}/{id}/Lab%20transfer.bin",
                         unix_ms() + ttl
@@ -133,13 +185,46 @@ pub(crate) async fn handle(
                         entry,
                     )
                 }
-                Some(_) if !json_sent => json(
-                    StatusCode::BAD_REQUEST,
-                    r#"{"message":"Bad request"}"#,
+                _ if parse(id).is_some() || *id == deleted() => json(
+                    StatusCode::FORBIDDEN,
+                    r#"{"message":"No download access to this Transfer"}"#,
                     shared,
                     entry,
                 ),
                 _ => json(
+                    StatusCode::NOT_FOUND,
+                    r#"{"message":"Couldn't find Transfer with [WHERE `transfers`.`public_id` = ?]"}"#,
+                    shared,
+                    entry,
+                ),
+            }
+        }
+        // What became of a transfer: there (for its hash), deleted or never there (404).
+        (SITE, ["api", "v4", "transfers", id, "prepare-download"]) if method == Method::POST => {
+            let hash = serde_json::from_slice::<serde_json::Value>(body)
+                .ok()
+                .and_then(|a| a.get("security_hash")?.as_str().map(str::to_owned));
+            match parse(id) {
+                Some(_) if hash.as_deref() == Some(HASH) => json(
+                    StatusCode::OK,
+                    &serde_json::json!({
+                        "id": id,
+                        "state": "downloadable",
+                        "deleted_at": null,
+                        "password_protected": false,
+                        "encrypted": false,
+                    })
+                    .to_string(),
+                    shared,
+                    entry,
+                ),
+                Some(_) => json(
+                    StatusCode::FORBIDDEN,
+                    r#"{"message":"No download access to this Transfer"}"#,
+                    shared,
+                    entry,
+                ),
+                None => json(
                     StatusCode::NOT_FOUND,
                     r#"{"message":"Transfer not found"}"#,
                     shared,
