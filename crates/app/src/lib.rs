@@ -865,7 +865,23 @@ fn app() -> eframe::Result {
             // i18n: Windows 10 and 11: a message box when Mister Download Manager can't draw its windows at all: none of the ways it draws them (Direct3D 12, Windows' software renderer for it, OpenGL) started on this computer; {details} = the system's error, in English
             "Mister Download Manager can't open its windows: none of the ways it draws them worked on this computer. Install or update your graphics card's driver (from its maker or Windows Update), then start Mister Download Manager again.\n\n{details}",
         );
-        let text = i18n::fmt(template, &[("details", &short(&e.to_string(), 300))]);
+        let details = short(&e.to_string(), 300);
+        // Windows 7's build (#2651): Mesa's llvmpipe offered first, when it isn't here yet (once
+        // here, the plan tried it, and this message says that failed too).
+        #[cfg(not(gpu))]
+        if renderer::mesa_dll().is_none() {
+            match softgl::offer_without_windows(&rt, &details) {
+                softgl::NoWindows::Installed => renderer::start_again("Mesa's llvmpipe installed"),
+                softgl::NoWindows::Done => {
+                    crash::clean_exit();
+                    return result;
+                }
+                softgl::NoWindows::NotOffered(why) => {
+                    tracing::info!("Mesa's software renderer isn't offered: {why}");
+                }
+            }
+        }
+        let text = i18n::fmt(template, &[("details", &details)]);
         win32::message_box("Mister Download Manager", &text);
     }
     crash::clean_exit();
