@@ -465,7 +465,11 @@ pub fn main() -> std::process::ExitCode {
     mdm_engine::naming::set_long_paths(win32::long_paths_enabled());
     // misterdownloadmanager-cli's commands (crates/cli): its launcher starts this program for
     // them. Nothing of the app's runs: no window, instance, crash monitor or crash log.
-    if let Some(cli) = mdm_cli::launched(std::env::args_os().collect()) {
+    // `misterdownloadmanager --version` (or `--help`) alone is the command line's too: it prints
+    // and ends, instead of starting the app with whatever data folder it was given (#2650: a
+    // `--version` started a second MDM, whose "can't open its windows" box came after the first).
+    let args_os: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    if let Some(cli) = mdm_cli::launched(args_os.clone()).or_else(|| info_only(&args_os)) {
         // On a thread with room for the command line's parser: its many commands (clap's
         // derive) take more than the main thread's 1 MB on Windows in a debug build.
         let run = move || {
@@ -524,6 +528,21 @@ pub fn main() -> std::process::ExitCode {
     // The log's last lines, still on their way to the file (its own thread, #513).
     mdm_crash::logs::flush(LOG_AT_THE_END);
     code
+}
+
+/// `--version`, `-V`, `--help` or `-h` as the program's only argument: the command line's (it
+/// prints and ends), not the app's (#2650).
+fn info_only(args: &[std::ffi::OsString]) -> Option<mdm_cli::Launch> {
+    let [_, only] = args else {
+        return None;
+    };
+    ["--version", "-V", "--help", "-h"]
+        .iter()
+        .any(|f| only == f)
+        .then(|| mdm_cli::Launch {
+            launcher: None,
+            args: vec![only.clone()],
+        })
 }
 
 /// How long MDM's end waits for its log's last lines (a disk that holds them longer loses them).
@@ -995,6 +1014,22 @@ mod tests {
         assert_eq!(start_mode(false, true, false), Start::Minimized);
         assert_eq!(start_mode(false, false, true), Start::Shown);
         assert_eq!(start_mode(false, false, false), Start::Shown);
+    }
+
+    /// `--version` and `--help` alone print and end, as the command line's (#2650): they never
+    /// start the app; with anything else, or more, the program is the app's as before.
+    #[test]
+    fn version_and_help_alone_are_the_command_lines() {
+        let args = |a: &[&str]| -> Vec<std::ffi::OsString> { a.iter().map(Into::into).collect() };
+        for flag in ["--version", "-V", "--help", "-h"] {
+            let got = super::info_only(&args(&["mdm.exe", flag])).expect(flag);
+            assert_eq!(got.args, args(&[flag]));
+            assert_eq!(got.launcher, None);
+        }
+        assert!(super::info_only(&args(&["mdm.exe"])).is_none());
+        assert!(super::info_only(&args(&["mdm.exe", "/d", "https://example.com/a"])).is_none());
+        assert!(super::info_only(&args(&["mdm.exe", "--version", "/show", "options"])).is_none());
+        assert!(super::info_only(&args(&["mdm.exe", "/updated"])).is_none());
     }
 
     /// The "can't open its windows" message box's details: an error cut to its first characters.
