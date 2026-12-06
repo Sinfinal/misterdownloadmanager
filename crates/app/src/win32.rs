@@ -3699,7 +3699,9 @@ pub fn message_box(title: &str, text: &str) {
 }
 
 /// A system message box with Yes and No (no owner window): true for Yes. For a question MDM asks
-/// when it can't draw a window of its own (Windows 7 without OpenGL 2.1, #2651).
+/// when it can't draw a window of its own (Windows 7 without OpenGL 2.1, #2651). Used by Windows 7's
+/// build (no `gpu`); compiled everywhere.
+#[cfg_attr(gpu, allow(dead_code))]
 pub fn ask_yes_no(title: &str, text: &str) -> bool {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         IDYES, MB_ICONQUESTION, MB_YESNO, MessageBoxW,
@@ -3721,9 +3723,11 @@ pub fn ask_yes_no(title: &str, text: &str) -> bool {
 /// Windows' own progress window (the shell's IProgressDialog: a title, two lines, a progress bar
 /// and Cancel, drawn and run by the shell on a thread of its own), for a download MDM makes when
 /// it can't draw a window of its own (Windows 7 without OpenGL 2.1: Mesa's llvmpipe, #2651).
-/// Closed when dropped.
+/// Closed when dropped. Used by Windows 7's build (no `gpu`); compiled everywhere.
+#[cfg_attr(gpu, allow(dead_code))]
 pub struct ShellProgress(windows::Win32::UI::Shell::IProgressDialog);
 
+#[cfg_attr(gpu, allow(dead_code))]
 impl ShellProgress {
     /// Shown now, with `title` and `line` (its first line); None if the shell has none.
     pub fn start(title: &str, line: &str) -> Option<ShellProgress> {

@@ -1899,7 +1899,6 @@ fn gl_paint_failed(main: bool, error: &str, in_a_row: u32, failing_for: std::tim
             );
             remember_failure(Way::Llvmpipe, Why::LostTwice, &details);
             start_again(&why);
-            return;
         }
         if !WATCH_GL || known {
             tracing::error!("{details}: not started again (it would draw with OpenGL again)");
