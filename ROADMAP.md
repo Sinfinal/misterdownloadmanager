@@ -584,6 +584,7 @@ Bug fixes from the first days of 0.5.0, a Safari extension, and more file types.
 Everything below ships together, in version 0.6.0, the next release.
 
 - ✅ Extracting keeps files and folders whose names are 231 to 255 characters long instead of deleting them as unsafe ([#2754](https://github.com/anefzaoui/misterdownloadmanager/pull/2754))
+- ✅ Torrents: IP blocklists keep lines whose description has colons or hyphens, and `.gz` lists of several parts are read whole ([#2753](https://github.com/anefzaoui/misterdownloadmanager/pull/2753))
 - ✅ Proxy auto-config: `dateRange()` reads single dates, ranges with years and wrong calls by the rules ([#2757](https://github.com/anefzaoui/misterdownloadmanager/pull/2757))
 - ✅ A file a server sends compressed (`Content-Encoding: gzip`, deflate, br or zstd, as an S3 or
   CloudFront object stored compressed) is saved as the file itself, uncompressed once it has
@@ -612,6 +613,12 @@ Everything below ships together, in version 0.6.0, the next release.
 - ✅ Windows 7: crash reports work there, the crash monitor and MDM meeting on 127.0.0.1 where
   Windows has no Unix domain sockets (Windows 7, 8.x, and 10 before 1803)
   ([#2649](https://github.com/anefzaoui/misterdownloadmanager/issues/2649))
+- ✅ Windows 7's build: a weekly run tries Rust's newest nightly for it (both processors, the
+  import check and the tests) and proposes the new pin when all pass
+- ✅ Windows 7's build: windows-link's one Windows 7 change comes from a fork,
+  [anefzaoui/windows-link](https://github.com/anefzaoui/windows-link), pinned by commit, instead
+  of a copy in this repository; CI checks the pinned commit is the published crate with that one
+  change
 
 - ✅ Android: a torrent's files as folders when adding it and on its Torrent files page: a check
   box per folder that takes or leaves it whole, a search, filters by kind (audio, video, pictures,
@@ -921,6 +928,11 @@ Everything below ships together, in version 0.6.0, the next release.
   closes, instead of MDM’s main window coming up in its place
 - ✅ The video button follows the pointer smoothly while dragged and stays where it is dropped
   (it snapped back to its corner or middle from up to 100 px away on a wide player)
+- ✅ The browser add-on's video button has a grip, six dots at its start that are always there
+  and the only part that moves it; its logo and words only download (a click, a tap or Enter),
+  and the grip holds still as the button's quality arrives
+  ([#2635](https://github.com/anefzaoui/misterdownloadmanager/pull/2635); thanks to
+  [@Loukious](https://github.com/Loukious)!)
 - ✅ Every pull request and every change to main is scanned for signs of a tampered commit: code
   hidden at the end of long lines, scripts that run on install or when a folder opens, files that
   aren't what their name says and known indicators; main's whole history once a week
